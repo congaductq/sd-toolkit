@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY: string
   readonly VITE_ENABLE_GRID: string
   readonly VITE_DEFAULT_GRID_SIZE: string
+  readonly VITE_YJS_WEBSOCKET_URL: string
 }
 
 interface ImportMeta {
