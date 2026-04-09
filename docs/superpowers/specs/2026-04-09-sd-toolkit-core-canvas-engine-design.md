@@ -163,8 +163,26 @@ interface EditorState {
   gridEnabled: boolean
   gridSize: number
   snapEnabled: boolean
+  renderMode: 'clean' | 'sketch'
 }
 ```
+
+### Render Mode
+
+A **global toggle** that switches between two paired rendering styles:
+
+| | Clean Mode | Sketch Mode |
+|---|---|---|
+| **Shape edges** | Straight, precise lines | Hand-drawn, wobbly lines (roughjs-style) |
+| **Fonts** | Clean sans-serif (Inter/Arial) | Handwriting font (Caveat/Virgil) |
+| **Connectors** | Straight/orthogonal paths | Slightly wobbly paths |
+| **Overall feel** | Professional/polished | Whiteboard/sketch |
+
+- **Clean and sketch are paired** — shape style and font style always match. No mixing.
+- Both modes support full color customization (fill, stroke, text color).
+- The toggle lives in the toolbar and applies globally to all elements.
+- Implementation: Clean mode uses Konva's native rendering. Sketch mode uses [roughjs](https://roughjs.com/) (via `rough` npm package) for shape rendering and loads a handwriting web font (Google Fonts: Caveat).
+- Switching modes re-renders all elements — it's a visual toggle, not a data change. Element data stays the same; only rendering differs.
 
 **Why flat map:** Fast lookup by ID (critical for connector resolution and future CRDT sync). Groups reference children by ID. Yjs maps naturally onto `Record<string, Element>`.
 
@@ -275,4 +293,5 @@ Sub-project 1 is complete when:
 7. Minimap reflects the canvas state and allows click-to-navigate
 8. Export to PNG, SVG, and PDF produces correct output
 9. The toolbar and properties panel are functional
-10. The codebase is structured for easy addition of diagram types and collaboration
+10. Clean/Sketch render mode toggle works — shapes switch between straight edges and hand-drawn wobbly edges; fonts switch between clean sans-serif and handwriting (Caveat); colors work in both modes
+11. The codebase is structured for easy addition of diagram types and collaboration

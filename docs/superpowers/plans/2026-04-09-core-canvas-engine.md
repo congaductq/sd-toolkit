@@ -6,7 +6,7 @@
 
 **Architecture:** React SPA (Vite + TypeScript) with Konva.js for canvas rendering, Zustand for state management. All elements stored in a flat `Record<string, Element>` map with UUID keys (CRDT-ready for Phase 2). Command pattern for undo/redo.
 
-**Tech Stack:** React 18, TypeScript, Vite, Konva.js, react-konva, Zustand, uuid, jsPDF, vitest, @testing-library/react
+**Tech Stack:** React 18, TypeScript, Vite, Konva.js, react-konva, Zustand, uuid, jsPDF, roughjs, vitest, @testing-library/react
 
 ---
 
@@ -38,7 +38,8 @@ sd-toolkit/
 │   │   ├── connectors.ts
 │   │   ├── viewport.ts
 │   │   ├── keyboard.ts
-│   │   └── export.ts
+│   │   ├── export.ts
+│   │   └── sketch-renderer.ts
 │   ├── stores/
 │   │   └── editor-store.ts
 │   ├── hooks/
@@ -68,7 +69,8 @@ sd-toolkit/
 │       │   ├── selection.test.ts
 │       │   ├── snap.test.ts
 │       │   ├── connectors.test.ts
-│       │   └── viewport.test.ts
+│       │   ├── viewport.test.ts
+│       │   └── sketch-renderer.test.ts
 │       └── stores/
 │           └── editor-store.test.ts
 ```
@@ -85,7 +87,7 @@ sd-toolkit/
 
 ```bash
 npm create vite@latest . -- --template react-ts
-npm install konva react-konva zustand uuid jspdf
+npm install konva react-konva zustand uuid jspdf roughjs
 npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom @types/uuid
 ```
 
@@ -4030,7 +4032,462 @@ git commit -m "feat: add marquee box selection"
 
 ---
 
-## Task 19: Final Integration & Polish
+## Task 19: Render Mode (Clean / Sketch Toggle)
+
+**Files:**
+- Create: `src/engine/sketch-renderer.ts`
+- Test: `src/__tests__/engine/sketch-renderer.test.ts`
+- Modify: `src/stores/editor-store.ts`, `src/components/Canvas/CanvasElement.tsx`, `src/components/Toolbar/Toolbar.tsx`, `index.html`
+
+- [ ] **Step 1: Load handwriting font**
+
+Add the Caveat font to `index.html` in the `<head>`:
+
+```html
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
+```
+
+- [ ] **Step 2: Write failing tests for sketch renderer**
+
+Create `src/__tests__/engine/sketch-renderer.test.ts`:
+
+```typescript
+import { describe, it, expect } from 'vitest'
+import {
+  generateWobblyRect,
+  generateWobblyEllipse,
+  generateWobblyLine,
+  getSketchFont,
+  getCleanFont,
+} from '../../engine/sketch-renderer'
+
+describe('generateWobblyRect', () => {
+  it('returns an array of points forming a rough rectangle', () => {
+    const points = generateWobblyRect(0, 0, 100, 80, 12345)
+    expect(points.length).toBeGreaterThanOrEqual(8) // at least 4 corners x2 coords
+    // Points should be near the original corners but not exact
+    // First point near (0,0)
+    expect(Math.abs(points[0])).toBeLessThan(5)
+    expect(Math.abs(points[1])).toBeLessThan(5)
+  })
+
+  it('produces different results with different seeds', () => {
+    const a = generateWobblyRect(0, 0, 100, 80, 111)
+    const b = generateWobblyRect(0, 0, 100, 80, 222)
+    // Should not be identical
+    const different = a.some((val, i) => val !== b[i])
+    expect(different).toBe(true)
+  })
+})
+
+describe('generateWobblyEllipse', () => {
+  it('returns points forming a rough ellipse', () => {
+    const points = generateWobblyEllipse(50, 40, 100, 80, 12345)
+    expect(points.length).toBeGreaterThanOrEqual(16) // at least 8 points x2 coords
+  })
+})
+
+describe('generateWobblyLine', () => {
+  it('returns points with slight wobble', () => {
+    const points = generateWobblyLine(0, 0, 100, 100, 12345)
+    expect(points.length).toBeGreaterThanOrEqual(4) // at least start + end
+    // Start should be near origin
+    expect(Math.abs(points[0])).toBeLessThan(3)
+    expect(Math.abs(points[1])).toBeLessThan(3)
+  })
+})
+
+describe('font helpers', () => {
+  it('getSketchFont returns Caveat', () => {
+    expect(getSketchFont()).toContain('Caveat')
+  })
+
+  it('getCleanFont returns Inter', () => {
+    expect(getCleanFont()).toContain('Inter')
+  })
+})
+```
+
+- [ ] **Step 3: Run tests to verify they fail**
+
+Run: `npx vitest run src/__tests__/engine/sketch-renderer.test.ts`
+Expected: FAIL — module not found.
+
+- [ ] **Step 4: Implement sketch renderer**
+
+Create `src/engine/sketch-renderer.ts`:
+
+```typescript
+// Deterministic pseudo-random number generator (seeded)
+function seededRandom(seed: number): () => number {
+  let s = seed
+  return () => {
+    s = (s * 16807 + 0) % 2147483647
+    return (s - 1) / 2147483646
+  }
+}
+
+/**
+ * Generate a wobbly rectangle as a flat array of [x,y,...] points.
+ * Seed ensures the same element always gets the same wobble (no jitter on re-render).
+ */
+export function generateWobblyRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+  wobbleAmount = 2,
+): number[] {
+  const rand = seededRandom(seed)
+  const wobble = () => (rand() - 0.5) * wobbleAmount * 2
+
+  const corners = [
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height],
+  ]
+
+  const points: number[] = []
+
+  for (let i = 0; i < corners.length; i++) {
+    const [cx, cy] = corners[i]
+    const [nx, ny] = corners[(i + 1) % corners.length]
+
+    // Add wobbled corner
+    points.push(cx + wobble(), cy + wobble())
+
+    // Add 1-2 midpoints along each edge for hand-drawn feel
+    const midX = (cx + nx) / 2
+    const midY = (cy + ny) / 2
+    points.push(midX + wobble(), midY + wobble())
+  }
+
+  // Close the path — return to first point
+  points.push(points[0], points[1])
+
+  return points
+}
+
+/**
+ * Generate a wobbly ellipse as a flat array of [x,y,...] points.
+ * cx, cy = center; rx, ry = radii.
+ */
+export function generateWobblyEllipse(
+  rx: number,
+  ry: number,
+  width: number,
+  height: number,
+  seed: number,
+  wobbleAmount = 2,
+  segments = 24,
+): number[] {
+  const rand = seededRandom(seed)
+  const wobble = () => (rand() - 0.5) * wobbleAmount * 2
+  const radiusX = width / 2
+  const radiusY = height / 2
+
+  const points: number[] = []
+  for (let i = 0; i <= segments; i++) {
+    const angle = (i / segments) * Math.PI * 2
+    const px = Math.cos(angle) * radiusX + wobble()
+    const py = Math.sin(angle) * radiusY + wobble()
+    points.push(px, py)
+  }
+
+  return points
+}
+
+/**
+ * Generate a wobbly straight line with slight bends.
+ */
+export function generateWobblyLine(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  seed: number,
+  wobbleAmount = 1.5,
+): number[] {
+  const rand = seededRandom(seed)
+  const wobble = () => (rand() - 0.5) * wobbleAmount * 2
+
+  const midX = (x1 + x2) / 2
+  const midY = (y1 + y2) / 2
+
+  return [
+    x1 + wobble(), y1 + wobble(),
+    midX + wobble(), midY + wobble(),
+    x2 + wobble(), y2 + wobble(),
+  ]
+}
+
+/**
+ * Generate a seed from an element ID string (deterministic).
+ */
+export function idToSeed(id: string): number {
+  let hash = 0
+  for (let i = 0; i < id.length; i++) {
+    const char = id.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash // Convert to 32-bit integer
+  }
+  return Math.abs(hash) || 1
+}
+
+export function getSketchFont(): string {
+  return "'Caveat', cursive"
+}
+
+export function getCleanFont(): string {
+  return "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+}
+```
+
+- [ ] **Step 5: Run tests to verify they pass**
+
+Run: `npx vitest run src/__tests__/engine/sketch-renderer.test.ts`
+Expected: All 6 tests PASS.
+
+- [ ] **Step 6: Add renderMode to editor store**
+
+In `src/stores/editor-store.ts`, add to the interface:
+
+```typescript
+renderMode: 'clean' | 'sketch'
+setRenderMode: (mode: 'clean' | 'sketch') => void
+```
+
+Add to the store initialization:
+
+```typescript
+renderMode: 'clean',
+setRenderMode: (mode) => set({ renderMode: mode }),
+```
+
+- [ ] **Step 7: Update CanvasElement to support sketch mode**
+
+Update `src/components/Canvas/CanvasElement.tsx`:
+
+```tsx
+import { Rect, Circle, Text, Line } from 'react-konva'
+import type { BaseElement } from '../../types/elements'
+import { useEditorStore } from '../../hooks/useEditorStore'
+import {
+  generateWobblyRect,
+  generateWobblyEllipse,
+  generateWobblyLine,
+  idToSeed,
+  getSketchFont,
+  getCleanFont,
+} from '../../engine/sketch-renderer'
+
+interface CanvasElementProps {
+  element: BaseElement
+  isSelected: boolean
+  onSelect: (id: string, shiftKey: boolean) => void
+  onDragStart: (id: string) => void
+  onDragMove: (id: string, x: number, y: number) => void
+  onDragEnd: (id: string, x: number, y: number) => void
+}
+
+export function CanvasElement({
+  element,
+  isSelected,
+  onSelect,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+}: CanvasElementProps) {
+  const renderMode = useEditorStore((s) => s.renderMode)
+  const isSketch = renderMode === 'sketch'
+  const seed = idToSeed(element.id)
+  const fontFamily = isSketch ? getSketchFont() : getCleanFont()
+
+  const commonProps = {
+    x: element.x,
+    y: element.y,
+    rotation: element.rotation,
+    opacity: element.opacity,
+    draggable: !element.locked,
+    onClick: (e: any) => onSelect(element.id, e.evt.shiftKey),
+    onDragStart: () => onDragStart(element.id),
+    onDragMove: (e: any) => onDragMove(element.id, e.target.x(), e.target.y()),
+    onDragEnd: (e: any) => onDragEnd(element.id, e.target.x(), e.target.y()),
+  }
+
+  switch (element.type) {
+    case 'rect':
+      if (isSketch) {
+        const wobblePoints = generateWobblyRect(0, 0, element.width, element.height, seed)
+        return (
+          <Line
+            {...commonProps}
+            points={wobblePoints}
+            closed={true}
+            fill={element.style.fill}
+            stroke={isSelected ? '#cba6f7' : element.style.stroke}
+            strokeWidth={isSelected ? 2 : element.style.strokeWidth}
+          />
+        )
+      }
+      return (
+        <Rect
+          {...commonProps}
+          width={element.width}
+          height={element.height}
+          fill={element.style.fill}
+          stroke={isSelected ? '#cba6f7' : element.style.stroke}
+          strokeWidth={isSelected ? 2 : element.style.strokeWidth}
+          cornerRadius={4}
+        />
+      )
+
+    case 'circle':
+      if (isSketch) {
+        const ellipsePoints = generateWobblyEllipse(
+          element.width / 2, element.height / 2,
+          element.width, element.height, seed,
+        )
+        return (
+          <Line
+            x={element.x + element.width / 2}
+            y={element.y + element.height / 2}
+            points={ellipsePoints}
+            closed={true}
+            fill={element.style.fill}
+            stroke={isSelected ? '#cba6f7' : element.style.stroke}
+            strokeWidth={isSelected ? 2 : element.style.strokeWidth}
+            rotation={element.rotation}
+            opacity={element.opacity}
+            draggable={!element.locked}
+            onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+            onDragStart={() => onDragStart(element.id)}
+            onDragMove={(e: any) =>
+              onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)
+            }
+            onDragEnd={(e: any) =>
+              onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)
+            }
+          />
+        )
+      }
+      return (
+        <Circle
+          {...commonProps}
+          x={element.x + element.width / 2}
+          y={element.y + element.height / 2}
+          radiusX={element.width / 2}
+          radiusY={element.height / 2}
+          fill={element.style.fill}
+          stroke={isSelected ? '#cba6f7' : element.style.stroke}
+          strokeWidth={isSelected ? 2 : element.style.strokeWidth}
+          offsetX={0}
+          offsetY={0}
+          draggable={!element.locked}
+          onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+          onDragStart={() => onDragStart(element.id)}
+          onDragMove={(e: any) =>
+            onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)
+          }
+          onDragEnd={(e: any) =>
+            onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)
+          }
+        />
+      )
+
+    case 'text':
+      return (
+        <Text
+          {...commonProps}
+          width={element.width}
+          height={element.height}
+          text={(element.metadata.text as string) ?? 'Text'}
+          fontSize={isSketch ? (element.style.fontSize ?? 16) * 1.1 : element.style.fontSize ?? 16}
+          fontFamily={fontFamily}
+          fill="#cdd6f4"
+          align={element.style.textAlign ?? 'left'}
+          verticalAlign="middle"
+        />
+      )
+
+    case 'line': {
+      const rawPoints = (element.metadata.points as number[]) ?? [0, 0, 100, 0]
+      if (isSketch && rawPoints.length >= 4) {
+        const wobblyPts = generateWobblyLine(rawPoints[0], rawPoints[1], rawPoints[2], rawPoints[3], seed)
+        return (
+          <Line
+            {...commonProps}
+            points={wobblyPts}
+            stroke={element.style.stroke}
+            strokeWidth={element.style.strokeWidth}
+            hitStrokeWidth={10}
+          />
+        )
+      }
+      return (
+        <Line
+          {...commonProps}
+          points={rawPoints}
+          stroke={element.style.stroke}
+          strokeWidth={element.style.strokeWidth}
+          hitStrokeWidth={10}
+        />
+      )
+    }
+
+    default:
+      return null
+  }
+}
+```
+
+- [ ] **Step 8: Add render mode toggle to Toolbar**
+
+In `src/components/Toolbar/Toolbar.tsx`, add the toggle:
+
+```tsx
+const renderMode = useEditorStore((s) => s.renderMode)
+const setRenderMode = useEditorStore((s) => s.setRenderMode)
+
+// In JSX, add after grid/snap section:
+<div className="toolbar-divider" />
+<div className="toolbar-actions">
+  <button
+    className={`toolbar-btn ${renderMode === 'clean' ? 'active' : ''}`}
+    onClick={() => setRenderMode('clean')}
+    title="Clean mode — straight lines, sans-serif fonts"
+  >
+    Clean
+  </button>
+  <button
+    className={`toolbar-btn ${renderMode === 'sketch' ? 'active' : ''}`}
+    onClick={() => setRenderMode('sketch')}
+    title="Sketch mode — hand-drawn lines, handwriting fonts"
+  >
+    Sketch
+  </button>
+</div>
+```
+
+- [ ] **Step 9: Verify**
+
+Run: `npm run dev`
+Expected: Toolbar has Clean/Sketch toggle. Placing shapes in Clean mode shows crisp rectangles and sans-serif text. Switching to Sketch mode re-renders all shapes with wobbly edges and Caveat handwriting font. Colors remain customizable in both modes.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add src/engine/sketch-renderer.ts src/__tests__/engine/sketch-renderer.test.ts src/stores/editor-store.ts src/components/Canvas/CanvasElement.tsx src/components/Toolbar/Toolbar.tsx index.html
+git commit -m "feat: add clean/sketch render mode toggle with hand-drawn shapes and handwriting font"
+```
+
+---
+
+## Task 20: Final Integration & Polish
 
 **Files:**
 - Modify: `src/App.tsx`, `src/components/Canvas/Canvas.tsx`
@@ -4110,7 +4567,7 @@ git commit -m "feat: final integration — export wiring, ref forwarding, polish
 
 ---
 
-## Task 20: Run All Tests and Verify Build
+## Task 21: Run All Tests and Verify Build
 
 - [ ] **Step 1: Run full test suite**
 
