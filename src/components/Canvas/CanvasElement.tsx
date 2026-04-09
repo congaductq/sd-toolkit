@@ -18,10 +18,12 @@ interface CanvasElementProps {
   onDragMove: (id: string, x: number, y: number) => void
   onDragEnd: (id: string, x: number, y: number) => void
   onDoubleClick?: (id: string) => void
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
 }
 
 export function CanvasElement({
-  element, isSelected, onSelect, onDragStart, onDragMove, onDragEnd, onDoubleClick,
+  element, isSelected, onSelect, onDragStart, onDragMove, onDragEnd, onDoubleClick, onMouseEnter, onMouseLeave,
 }: CanvasElementProps) {
   const renderMode = useEditorStore((s) => s.renderMode)
   const isSketch = renderMode === 'sketch'
@@ -38,6 +40,8 @@ export function CanvasElement({
     onDragStart: () => onDragStart(element.id),
     onDragMove: (e: any) => onDragMove(element.id, e.target.x(), e.target.y()),
     onDragEnd: (e: any) => onDragEnd(element.id, e.target.x(), e.target.y()),
+    onMouseEnter: () => onMouseEnter?.(),
+    onMouseLeave: () => onMouseLeave?.(),
   }
 
   const strokeColor = isSelected ? '#cba6f7' : element.style.stroke
@@ -49,7 +53,7 @@ export function CanvasElement({
         const seed = idToSeed(element.id)
         const points = generateWobblyRect(0, 0, element.width, element.height, seed)
         return (
-          <Line {...commonProps} points={points} closed
+          <Line {...commonProps} points={points} closed tension={0.3}
             fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
         )
       }
@@ -77,7 +81,7 @@ export function CanvasElement({
             onDragStart={() => onDragStart(element.id)}
             onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
             onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
-            points={points} closed
+            points={points} closed tension={0.3}
             fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
         )
       }
@@ -107,7 +111,7 @@ export function CanvasElement({
           text={(element.metadata.text as string) ?? 'Text'}
           fontSize={fontSize}
           fontFamily={fontFamily}
-          fill="#cdd6f4" align={element.style.textAlign ?? 'left'} verticalAlign="middle" />
+          fill="#212529" align={element.style.textAlign ?? 'left'} verticalAlign="middle" />
       )
     }
     case 'line': {
@@ -118,7 +122,7 @@ export function CanvasElement({
         const x2 = rawPoints[rawPoints.length - 2], y2 = rawPoints[rawPoints.length - 1]
         const points = generateWobblyLine(x1, y1, x2, y2, seed)
         return (
-          <Line {...commonProps} points={points} stroke={strokeColor}
+          <Line {...commonProps} points={points} tension={0.3} stroke={strokeColor}
             strokeWidth={strokeWidth} hitStrokeWidth={10} />
         )
       }

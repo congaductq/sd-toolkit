@@ -5,6 +5,7 @@ export function LayersPanel() {
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const select = useEditorStore((s) => s.select)
   const updateElement = useEditorStore((s) => s.updateElement)
+  const removeElements = useEditorStore((s) => s.removeElements)
 
   const sortedElements = Object.values(elements).sort((a, b) => b.zIndex - a.zIndex)
 
@@ -29,6 +30,13 @@ export function LayersPanel() {
               onClick={(e) => { e.stopPropagation(); updateElement(el.id, { visible: !el.visible }) }}
             >
               {el.visible ? '👁' : '—'}
+            </button>
+            <button
+              className="layer-visibility"
+              onClick={(e) => { e.stopPropagation(); removeElements([el.id]) }}
+              title="Delete"
+            >
+              ✕
             </button>
           </div>
         ))}

@@ -12,9 +12,9 @@ export interface ElementStyle {
 }
 
 const DEFAULT_STYLE: ElementStyle = {
-  fill: '#89b4fa',
-  stroke: '#74c7ec',
-  strokeWidth: 2,
+  fill: '#f8f9fa',
+  stroke: '#495057',
+  strokeWidth: 1.5,
 }
 
 // --- Points & Anchors ---
@@ -137,7 +137,7 @@ export function createConnector(
     ...overrides,
     style: {
       fill: 'transparent',
-      stroke: '#a6adc8',
+      stroke: '#495057',
       strokeWidth: 2,
       ...overrides.style,
     },

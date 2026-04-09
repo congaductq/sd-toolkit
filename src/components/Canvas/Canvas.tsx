@@ -1,5 +1,5 @@
 import { useRef, useCallback, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
-import { Stage, Layer } from 'react-konva'
+import { Stage, Layer, Rect, Line } from 'react-konva'
 import type Konva from 'konva'
 
 export interface CanvasHandle {
@@ -13,10 +13,12 @@ import { ConnectorElement } from './ConnectorElement'
 import { SnapGuides } from './SnapGuides'
 import { SelectionBox } from './SelectionBox'
 import { TransformHandler } from './TransformHandler'
+import { AnchorPoints } from './AnchorPoints'
 import { findAlignmentGuides, snapToGrid } from '../../engine/snap'
 import { getElementsInRect } from '../../engine/selection'
+import { getAnchorPosition } from '../../engine/connectors'
 import type { AlignmentGuide } from '../../engine/snap'
-import type { Connector, BaseElement } from '../../types/elements'
+import type { Connector, BaseElement, AnchorPoint } from '../../types/elements'
 
 export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const stageRef = useRef<Konva.Stage>(null)
@@ -35,8 +37,16 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const [marqueeEnd, setMarqueeEnd] = useState<{ x: number; y: number } | null>(null)
   const marqueeStartCanvas = useRef<{ x: number; y: number } | null>(null)
 
-  // Connector tool state
+  // Connector tool state (legacy click-click)
   const [connectorSource, setConnectorSource] = useState<string | null>(null)
+
+  // Anchor drag-to-connect state
+  const [connectingFrom, setConnectingFrom] = useState<{ elementId: string; anchor: AnchorPoint } | null>(null)
+  const [connectingPreview, setConnectingPreview] = useState<{ x: number; y: number } | null>(null)
+  const connectingFromRef = useRef<{ elementId: string; anchor: AnchorPoint } | null>(null)
+
+  // Hover state for anchor point display
+  const [hoveredElementId, setHoveredElementId] = useState<string | null>(null)
 
   // Inline text editing state
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -52,6 +62,8 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const gridEnabled = useEditorStore((s) => s.gridEnabled)
   const gridSize = useEditorStore((s) => s.gridSize)
   const snapEnabled = useEditorStore((s) => s.snapEnabled)
+  const canvasWidth = useEditorStore((s) => s.canvasWidth)
+  const canvasHeight = useEditorStore((s) => s.canvasHeight)
   const setViewport = useEditorStore((s) => s.setViewport)
   const select = useEditorStore((s) => s.select)
   const toggleSelect = useEditorStore((s) => s.toggleSelect)
@@ -87,6 +99,25 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     }
   }, [activeTool])
 
+  // Clamp viewport so workspace stays mostly in view
+  const clampViewport = useCallback(
+    (vp: { x: number; y: number; zoom: number }) => {
+      const margin = 200 // allow some overscroll
+      const scaledW = canvasWidth * vp.zoom
+      const scaledH = canvasHeight * vp.zoom
+      const minX = stageSize.width - scaledW - margin
+      const minY = stageSize.height - scaledH - margin
+      const maxX = margin
+      const maxY = margin
+      return {
+        x: Math.min(maxX, Math.max(minX, vp.x)),
+        y: Math.min(maxY, Math.max(minY, vp.y)),
+        zoom: vp.zoom,
+      }
+    },
+    [canvasWidth, canvasHeight, stageSize],
+  )
+
   const handleWheel = useCallback(
     (e: Konva.KonvaEventObject<WheelEvent>) => {
       e.evt.preventDefault()
@@ -94,9 +125,10 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       const newZoom = e.evt.deltaY < 0 ? viewport.zoom * scaleBy : viewport.zoom / scaleBy
       const pointer = stageRef.current?.getPointerPosition()
       if (!pointer) return
-      setViewport(zoomAtPoint(viewport, pointer, newZoom))
+      const newVp = zoomAtPoint(viewport, pointer, newZoom)
+      setViewport(clampViewport(newVp))
     },
-    [viewport, setViewport],
+    [viewport, setViewport, clampViewport],
   )
 
   const handleStageClick = useCallback(
@@ -148,7 +180,8 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
         const dx = e.evt.clientX - lastPointer.current.x
         const dy = e.evt.clientY - lastPointer.current.y
         lastPointer.current = { x: e.evt.clientX, y: e.evt.clientY }
-        setViewport({ x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom })
+        const newVp = { x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom }
+        setViewport(clampViewport(newVp))
         return
       }
       if (isMarquee.current) {
@@ -156,36 +189,90 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
         if (!pointer) return
         const canvasPoint = screenToCanvas(pointer, viewport)
         setMarqueeEnd(canvasPoint)
+        return
+      }
+      // Update anchor drag preview
+      if (connectingFromRef.current) {
+        const pointer = stageRef.current?.getPointerPosition()
+        if (!pointer) return
+        const canvasPoint = screenToCanvas(pointer, viewport)
+        setConnectingPreview(canvasPoint)
       }
     },
-    [viewport, setViewport],
+    [viewport, setViewport, clampViewport],
   )
 
-  const handleMouseUp = useCallback(() => {
-    isPanning.current = false
-    if (isMarquee.current && marqueeStartCanvas.current && marqueeEnd) {
-      const ids = getElementsInRect(elements, marqueeStartCanvas.current, marqueeEnd)
-      if (ids.length > 0) {
-        select(ids)
-      } else {
-        clearSelection()
+  const handleMouseUp = useCallback(
+    (_e: Konva.KonvaEventObject<MouseEvent>) => {
+      isPanning.current = false
+
+      // Handle anchor drag-to-connect release
+      if (connectingFromRef.current) {
+        const pointer = stageRef.current?.getPointerPosition()
+        if (pointer) {
+          const canvasPoint = screenToCanvas(pointer, viewport)
+          // Find which element (if any) is under the pointer
+          const nonConnectors = Object.values(elements).filter(
+            (el) => el.visible && el.type !== 'connector' && el.id !== connectingFromRef.current!.elementId
+          ) as BaseElement[]
+
+          let targetId: string | null = null
+          let targetAnchor: AnchorPoint = 'left'
+          let minDist = 20 // snap radius in canvas units
+
+          for (const el of nonConnectors) {
+            const anchors: AnchorPoint[] = ['top', 'right', 'bottom', 'left']
+            for (const anchor of anchors) {
+              const pos = getAnchorPosition(el, anchor)
+              const dist = Math.hypot(canvasPoint.x - pos.x, canvasPoint.y - pos.y)
+              if (dist < minDist) {
+                minDist = dist
+                targetId = el.id
+                targetAnchor = anchor
+              }
+            }
+          }
+
+          if (targetId) {
+            addConnector({
+              x: 0,
+              y: 0,
+              sourceId: connectingFromRef.current.elementId,
+              targetId,
+              sourceAnchor: connectingFromRef.current.anchor,
+              targetAnchor,
+            })
+          }
+        }
+        connectingFromRef.current = null
+        setConnectingFrom(null)
+        setConnectingPreview(null)
+        return
       }
-    }
-    isMarquee.current = false
-    marqueeStartCanvas.current = null
-    setMarqueeStart(null)
-    setMarqueeEnd(null)
-  }, [elements, marqueeEnd, select, clearSelection])
+
+      if (isMarquee.current && marqueeStartCanvas.current && marqueeEnd) {
+        const ids = getElementsInRect(elements, marqueeStartCanvas.current, marqueeEnd)
+        if (ids.length > 0) {
+          select(ids)
+        } else {
+          clearSelection()
+        }
+      }
+      isMarquee.current = false
+      marqueeStartCanvas.current = null
+      setMarqueeStart(null)
+      setMarqueeEnd(null)
+    },
+    [elements, marqueeEnd, select, clearSelection, viewport, addConnector],
+  )
 
   const handleSelect = useCallback(
     (id: string, shiftKey: boolean) => {
       if (activeTool === 'connector') {
         if (!connectorSource) {
-          // First shape clicked: set as source, visually highlight
           setConnectorSource(id)
           select([id])
         } else if (connectorSource !== id) {
-          // Second shape clicked: create connector
           addConnector({
             x: 0,
             y: 0,
@@ -252,7 +339,13 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       const el = elements[id]
       if (!el) return
       setEditingId(id)
-      setEditText((el.metadata.text as string) ?? '')
+      // For connectors, edit the label field; for all other types edit metadata.text
+      if (el.type === 'connector') {
+        const connector = el as Connector
+        setEditText(connector.label ?? '')
+      } else {
+        setEditText((el.metadata.text as string) ?? '')
+      }
     },
     [elements],
   )
@@ -261,7 +354,11 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     if (!editingId) return
     const el = elements[editingId]
     if (el) {
-      updateElement(editingId, { metadata: { ...el.metadata, text: editText } })
+      if (el.type === 'connector') {
+        updateElement(editingId, { label: editText } as any)
+      } else {
+        updateElement(editingId, { metadata: { ...el.metadata, text: editText } })
+      }
     }
     setEditingId(null)
     setEditText('')
@@ -275,8 +372,8 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     // Convert canvas coordinates to screen coordinates
     const screenX = el.x * viewport.zoom + viewport.x
     const screenY = el.y * viewport.zoom + viewport.y
-    const screenW = el.width * viewport.zoom
-    const screenH = el.height * viewport.zoom
+    const screenW = Math.max(el.width * viewport.zoom, 100)
+    const screenH = Math.max(el.height * viewport.zoom, 40)
     return {
       position: 'absolute',
       left: screenX,
@@ -297,6 +394,21 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     }
   }
 
+  const handleAnchorDragStart = useCallback(
+    (elementId: string, anchor: AnchorPoint) => {
+      const from = { elementId, anchor }
+      connectingFromRef.current = from
+      setConnectingFrom(from)
+      // Get initial preview position from the anchor itself
+      const el = elements[elementId] as BaseElement | undefined
+      if (el) {
+        const pos = getAnchorPosition(el, anchor)
+        setConnectingPreview(pos)
+      }
+    },
+    [elements],
+  )
+
   const sortedElements = Object.values(elements)
     .filter((el) => el.visible && el.type !== 'connector')
     .sort((a, b) => a.zIndex - b.zIndex)
@@ -308,15 +420,51 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     Object.entries(elements).filter(([, el]) => el.type !== 'connector')
   ) as Record<string, BaseElement>
 
+  // Elements that should show anchor points: hovered or selected (select tool only)
+  const anchorEligibleIds = new Set<string>()
+  if (activeTool === 'select' || connectingFrom !== null) {
+    if (hoveredElementId) anchorEligibleIds.add(hoveredElementId)
+    selectedIds.forEach((id) => anchorEligibleIds.add(id))
+  }
+
+  // Preview line for anchor drag-to-connect
+  const sourceAnchorPos = connectingFrom
+    ? (() => {
+        const el = elements[connectingFrom.elementId] as BaseElement | undefined
+        return el ? getAnchorPosition(el, connectingFrom.anchor) : null
+      })()
+    : null
+
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
       <Stage ref={stageRef} width={stageSize.width} height={stageSize.height}
         onWheel={handleWheel} onClick={handleStageClick}
         onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}
-        style={{ cursor: activeTool === 'pan' ? 'grab' : activeTool === 'connector' ? 'crosshair' : 'default' }}>
+        style={{ cursor: connectingFrom ? 'crosshair' : activeTool === 'pan' ? 'grab' : activeTool === 'connector' ? 'crosshair' : 'default' }}>
         <Layer x={viewport.x} y={viewport.y} scaleX={viewport.zoom} scaleY={viewport.zoom}>
-          <Grid viewport={viewport} stageWidth={stageSize.width / viewport.zoom}
-            stageHeight={stageSize.height / viewport.zoom} gridSize={gridSize} enabled={gridEnabled} />
+          {/* Workspace boundary — white artboard on dark background */}
+          <Rect
+            x={0}
+            y={0}
+            width={canvasWidth}
+            height={canvasHeight}
+            fill="#ffffff"
+            stroke="#45475a"
+            strokeWidth={1 / viewport.zoom}
+            listening={false}
+            shadowColor="rgba(0,0,0,0.4)"
+            shadowBlur={20 / viewport.zoom}
+            shadowOffsetX={4 / viewport.zoom}
+            shadowOffsetY={4 / viewport.zoom}
+          />
+          {/* Grid */}
+          <Grid
+            viewport={viewport}
+            stageWidth={canvasWidth}
+            stageHeight={canvasHeight}
+            gridSize={gridSize}
+            enabled={gridEnabled}
+          />
           {connectors.map((connector) => (
             <ConnectorElement
               key={connector.id}
@@ -327,11 +475,34 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
             />
           ))}
           {sortedElements.map((el) => (
-            <CanvasElement key={el.id} element={el} isSelected={selectedIds.has(el.id)}
+            <CanvasElement key={el.id} element={el as BaseElement} isSelected={selectedIds.has(el.id)}
               onSelect={handleSelect} onDragStart={handleDragStart}
               onDragMove={handleDragMove} onDragEnd={handleDragEnd}
-              onDoubleClick={handleDoubleClick} />
+              onDoubleClick={handleDoubleClick}
+              onMouseEnter={() => setHoveredElementId(el.id)}
+              onMouseLeave={() => setHoveredElementId((prev) => prev === el.id ? null : prev)}
+            />
           ))}
+          {/* Anchor points for hovered/selected elements */}
+          {sortedElements
+            .filter((el) => anchorEligibleIds.has(el.id))
+            .map((el) => (
+              <AnchorPoints
+                key={`anchors-${el.id}`}
+                element={el as BaseElement}
+                onDragStart={handleAnchorDragStart}
+              />
+            ))}
+          {/* Preview line while dragging from anchor */}
+          {connectingFrom && sourceAnchorPos && connectingPreview && (
+            <Line
+              points={[sourceAnchorPos.x, sourceAnchorPos.y, connectingPreview.x, connectingPreview.y]}
+              stroke="#cba6f7"
+              strokeWidth={2 / viewport.zoom}
+              dash={[6 / viewport.zoom, 3 / viewport.zoom]}
+              listening={false}
+            />
+          )}
           <SnapGuides
             guides={activeGuides}
             stageWidth={stageSize.width / viewport.zoom}
@@ -361,7 +532,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
           style={getEditOverlayStyle() as React.CSSProperties}
         />
       )}
-      {/* Connector source indicator */}
+      {/* Connector source indicator (legacy click-click mode) */}
       {connectorSource && (
         <div style={{
           position: 'absolute',

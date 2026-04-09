@@ -19,6 +19,7 @@ export function TransformHandler({ selectedNodes, onTransformEnd }: TransformHan
   return (
     <Transformer
       ref={trRef}
+      enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
       boundBoxFunc={(oldBox, newBox) => {
         if (newBox.width < 10 || newBox.height < 10) return oldBox
         return newBox

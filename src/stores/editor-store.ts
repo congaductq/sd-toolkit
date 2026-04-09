@@ -49,6 +49,8 @@ export interface EditorStore {
   snapEnabled: boolean
   gridSize: number
   clipboard: DiagramElement[]
+  canvasWidth: number
+  canvasHeight: number
 
   // Element CRUD
   addElement: (opts: AddElementOptions) => void
@@ -79,6 +81,9 @@ export interface EditorStore {
   toggleGrid: () => void
   toggleSnap: () => void
   setGridSize: (size: number) => void
+
+  // Canvas size
+  setCanvasSize: (width: number, height: number) => void
 
   // Render mode
   renderMode: 'clean' | 'sketch'
@@ -125,6 +130,8 @@ export function createEditorStore() {
     gridSize: 20,
     clipboard: [],
     renderMode: 'clean',
+    canvasWidth: 2000,
+    canvasHeight: 1500,
 
     // Element CRUD
     addElement: (opts: AddElementOptions) => {
@@ -370,6 +377,11 @@ export function createEditorStore() {
 
     setGridSize: (size: number) => {
       set({ gridSize: size })
+    },
+
+    // Canvas size (no history)
+    setCanvasSize: (width: number, height: number) => {
+      set({ canvasWidth: width, canvasHeight: height })
     },
 
     // History
