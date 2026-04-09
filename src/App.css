@@ -59,3 +59,260 @@ html, body, #root {
   flex-shrink: 0;
   overflow-y: auto;
 }
+
+/* Toolbar */
+.toolbar-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #cba6f7;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 24px;
+  background: #313244;
+  margin: 0 12px;
+}
+
+.toolbar-tools,
+.toolbar-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #a6adc8;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+
+.toolbar-btn:hover {
+  background: #313244;
+  color: #cdd6f4;
+}
+
+.toolbar-btn.active {
+  background: #45475a;
+  color: #cba6f7;
+  border-color: #585b70;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.toolbar-zoom {
+  font-size: 12px;
+  color: #6c7086;
+  min-width: 48px;
+  text-align: right;
+}
+
+/* Shape Palette */
+.palette-header {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6c7086;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.palette-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #a6adc8;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+  transition: all 0.15s;
+  width: 100%;
+}
+
+.palette-item:hover {
+  background: #313244;
+  color: #cdd6f4;
+}
+
+.palette-item.active {
+  background: #45475a;
+  color: #cba6f7;
+  border-color: #585b70;
+}
+
+.palette-icon {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+}
+
+.palette-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Properties Panel */
+.props-empty {
+  color: #6c7086;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.props-section {
+  margin-bottom: 16px;
+}
+
+.props-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6c7086;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.props-value {
+  font-size: 13px;
+  color: #cdd6f4;
+  text-transform: capitalize;
+}
+
+.props-row {
+  display: flex;
+  gap: 8px;
+}
+
+.props-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  font-size: 12px;
+  color: #a6adc8;
+}
+
+.props-input {
+  flex: 1;
+  background: #1e1e2e;
+  border: 1px solid #313244;
+  border-radius: 4px;
+  color: #cdd6f4;
+  padding: 4px 8px;
+  font-size: 12px;
+  width: 100%;
+}
+
+.props-input:focus {
+  outline: none;
+  border-color: #cba6f7;
+}
+
+.props-color {
+  width: 32px;
+  height: 24px;
+  border: 1px solid #313244;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.props-range {
+  width: 100%;
+  accent-color: #cba6f7;
+}
+
+/* Minimap */
+.minimap {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  border: 1px solid #313244;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 10;
+}
+
+/* Dialog */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.dialog {
+  background: #181825;
+  border: 1px solid #313244;
+  border-radius: 12px;
+  padding: 0;
+  min-width: 360px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #313244;
+}
+
+.dialog-header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dialog-close {
+  background: none;
+  border: none;
+  color: #6c7086;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.dialog-close:hover {
+  background: #313244;
+  color: #cdd6f4;
+}
+
+.dialog-body {
+  padding: 20px;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid #313244;
+}
+
+.export-options {
+  display: flex;
+  gap: 6px;
+}

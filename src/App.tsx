@@ -3,6 +3,9 @@ import type { StoreApi } from 'zustand'
 import { createEditorStore, type EditorStore } from './stores/editor-store'
 import { EditorStoreContext } from './hooks/useEditorStore'
 import { Canvas } from './components/Canvas/Canvas'
+import { Toolbar } from './components/Toolbar/Toolbar'
+import { ShapePalette } from './components/ShapePalette/ShapePalette'
+import { PropertiesPanel } from './components/PropertiesPanel/PropertiesPanel'
 import './App.css'
 
 export default function App() {
@@ -14,13 +17,13 @@ export default function App() {
   return (
     <EditorStoreContext.Provider value={storeRef.current}>
       <div className="app">
-        <header className="toolbar">SD Toolkit</header>
+        <Toolbar />
         <div className="workspace">
-          <aside className="shape-palette">Shapes</aside>
+          <ShapePalette />
           <main className="canvas-area">
             <Canvas />
           </main>
-          <aside className="properties-panel">Properties</aside>
+          <PropertiesPanel />
         </div>
       </div>
     </EditorStoreContext.Provider>
