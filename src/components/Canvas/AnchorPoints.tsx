@@ -19,15 +19,24 @@ export function AnchorPoints({ element, onDragStart }: AnchorPointsProps) {
             key={anchor}
             x={pos.x}
             y={pos.y}
-            radius={5}
+            radius={7}
             fill="#cba6f7"
             stroke="#181825"
-            strokeWidth={1.5}
-            onMouseDown={(e) => {
+            strokeWidth={2}
+            hitStrokeWidth={10}
+            onMouseDown={(e: any) => {
               e.cancelBubble = true
+              if (e.evt) e.evt.stopPropagation()
               onDragStart(element.id, anchor)
             }}
-            style={{ cursor: 'crosshair' }}
+            onMouseEnter={(e: any) => {
+              const stage = e.target.getStage()
+              if (stage) stage.container().style.cursor = 'crosshair'
+            }}
+            onMouseLeave={(e: any) => {
+              const stage = e.target.getStage()
+              if (stage) stage.container().style.cursor = 'default'
+            }}
             listening={true}
           />
         )

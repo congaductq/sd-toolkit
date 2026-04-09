@@ -13,9 +13,11 @@ export function useKeyboardShortcuts() {
   const copySelected = useEditorStore((s) => s.copySelected)
   const cutSelected = useEditorStore((s) => s.cutSelected)
   const paste = useEditorStore((s) => s.paste)
+  const fitToScreen = useEditorStore((s) => s.fitToScreen)
 
   useEffect(() => {
     const shortcuts: Shortcut[] = [
+      { key: '1', ctrl: true, action: fitToScreen, description: 'Fit to screen' },
       { key: 'v', action: () => setActiveTool('select'), description: 'Select tool' },
       { key: 'h', action: () => setActiveTool('pan'), description: 'Pan tool' },
       { key: 'r', action: () => setActiveTool('rect'), description: 'Rectangle tool' },
@@ -48,5 +50,5 @@ export function useKeyboardShortcuts() {
 
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [setActiveTool, undo, redo, deleteSelected, selectAll, clearSelection, duplicateSelected, copySelected, cutSelected, paste])
+  }, [setActiveTool, undo, redo, deleteSelected, selectAll, clearSelection, duplicateSelected, copySelected, cutSelected, paste, fitToScreen])
 }

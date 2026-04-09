@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import { v4 as uuidv4 } from 'uuid'
 import { HistoryManager } from '../engine/history'
+import { fitToElements } from '../engine/viewport'
 import {
   createRect,
   createCircle,
@@ -53,7 +54,7 @@ export interface EditorStore {
   canvasHeight: number
 
   // Element CRUD
-  addElement: (opts: AddElementOptions) => void
+  addElement: (opts: AddElementOptions) => string
   addConnector: (opts: AddConnectorOptions) => void
   removeElements: (ids: string[]) => void
   updateElement: (id: string, changes: Partial<DiagramElement>) => void
@@ -73,6 +74,7 @@ export interface EditorStore {
 
   // Viewport
   setViewport: (viewport: Viewport) => void
+  fitToScreen: () => void
 
   // Tool
   setActiveTool: (tool: ToolType) => void
@@ -150,6 +152,7 @@ export function createEditorStore() {
           })
         },
       })
+      return element.id
     },
 
     addConnector: (opts: AddConnectorOptions) => {
@@ -356,6 +359,24 @@ export function createEditorStore() {
     // Viewport (no history)
     setViewport: (viewport: Viewport) => {
       set({ viewport })
+    },
+
+    fitToScreen: () => {
+      const state = get()
+      const els = Object.values(state.elements).filter((el) => el.visible && el.type !== 'connector') as import('../types/elements').BaseElement[]
+      if (els.length === 0) {
+        set({ viewport: { x: 0, y: 0, zoom: 1 } })
+        return
+      }
+      const stageW = state.canvasWidth
+      const stageH = state.canvasHeight
+      const vp = fitToElements(
+        Object.fromEntries(els.map((el) => [el.id, el])),
+        stageW,
+        stageH,
+        60,
+      )
+      set({ viewport: vp })
     },
 
     // Tool (no history)

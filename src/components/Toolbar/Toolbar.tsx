@@ -20,6 +20,7 @@ export function Toolbar({ onExport }: ToolbarProps) {
   const toggleGrid = useEditorStore((s) => s.toggleGrid)
   const toggleSnap = useEditorStore((s) => s.toggleSnap)
   const viewport = useEditorStore((s) => s.viewport)
+  const fitToScreen = useEditorStore((s) => s.fitToScreen)
   const renderMode = useEditorStore((s) => s.renderMode)
   const setRenderMode = useEditorStore((s) => s.setRenderMode)
 
@@ -54,6 +55,7 @@ export function Toolbar({ onExport }: ToolbarProps) {
       </div>
       <div className="toolbar-divider" />
       <div className="toolbar-actions">
+        <button className="toolbar-btn" onClick={fitToScreen} title="Fit to screen (Ctrl+1)">Fit</button>
         <button className="toolbar-btn" onClick={onExport} title="Export diagram">Export</button>
       </div>
       <div className="toolbar-spacer" />

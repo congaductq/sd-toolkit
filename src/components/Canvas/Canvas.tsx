@@ -37,6 +37,9 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const [marqueeEnd, setMarqueeEnd] = useState<{ x: number; y: number } | null>(null)
   const marqueeStartCanvas = useRef<{ x: number; y: number } | null>(null)
 
+  // Drag-to-draw state
+  const drawingRef = useRef<{ id: string; startX: number; startY: number } | null>(null)
+
   // Connector tool state (legacy click-click)
   const [connectorSource, setConnectorSource] = useState<string | null>(null)
 
@@ -68,6 +71,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const select = useEditorStore((s) => s.select)
   const toggleSelect = useEditorStore((s) => s.toggleSelect)
   const clearSelection = useEditorStore((s) => s.clearSelection)
+  const setActiveTool = useEditorStore((s) => s.setActiveTool)
   const addElement = useEditorStore((s) => s.addElement)
   const addConnector = useEditorStore((s) => s.addConnector)
   const updateElement = useEditorStore((s) => s.updateElement)
@@ -135,14 +139,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.target !== stageRef.current) return
       if (isMarquee.current) return
-      const pointer = stageRef.current?.getPointerPosition()
-      if (!pointer) return
-      const canvasPoint = screenToCanvas(pointer, viewport)
-      const shapeTools = ['rect', 'circle', 'text', 'line'] as const
-      if (shapeTools.includes(activeTool as any)) {
-        addElement({ x: canvasPoint.x, y: canvasPoint.y, type: activeTool as any })
-        return
-      }
+      if (drawingRef.current) return
       // Click on empty canvas while connector tool active: cancel connector source
       if (activeTool === 'connector') {
         setConnectorSource(null)
@@ -150,7 +147,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       }
       clearSelection()
     },
-    [viewport, activeTool, addElement, clearSelection],
+    [activeTool, clearSelection],
   )
 
   const handleMouseDown = useCallback(
@@ -158,6 +155,18 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       if (activeTool === 'pan' || e.evt.button === 1) {
         isPanning.current = true
         lastPointer.current = { x: e.evt.clientX, y: e.evt.clientY }
+        return
+      }
+      // Drag-to-draw shapes
+      const shapeTools = ['rect', 'circle', 'text', 'line'] as const
+      if (shapeTools.includes(activeTool as any) && e.target === stageRef.current) {
+        const pointer = stageRef.current?.getPointerPosition()
+        if (!pointer) return
+        const canvasPoint = screenToCanvas(pointer, viewport)
+        const newId = addElement({ x: canvasPoint.x, y: canvasPoint.y, type: activeTool as any, width: 2, height: 2 })
+        if (newId) {
+          drawingRef.current = { id: newId, startX: canvasPoint.x, startY: canvasPoint.y }
+        }
         return
       }
       // Start marquee selection when clicking on empty canvas with select tool
@@ -171,7 +180,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
         setMarqueeEnd(canvasPoint)
       }
     },
-    [activeTool, viewport],
+    [activeTool, viewport, addElement],
   )
 
   const handleMouseMove = useCallback(
@@ -182,6 +191,19 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
         lastPointer.current = { x: e.evt.clientX, y: e.evt.clientY }
         const newVp = { x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom }
         setViewport(clampViewport(newVp))
+        return
+      }
+      // Drag-to-draw: resize shape while drawing
+      if (drawingRef.current) {
+        const pointer = stageRef.current?.getPointerPosition()
+        if (!pointer) return
+        const canvasPoint = screenToCanvas(pointer, viewport)
+        const { startX, startY, id } = drawingRef.current
+        const x = Math.min(canvasPoint.x, startX)
+        const y = Math.min(canvasPoint.y, startY)
+        const w = Math.max(10, Math.abs(canvasPoint.x - startX))
+        const h = Math.max(10, Math.abs(canvasPoint.y - startY))
+        updateElement(id, { x, y, width: w, height: h })
         return
       }
       if (isMarquee.current) {
@@ -199,12 +221,21 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
         setConnectingPreview(canvasPoint)
       }
     },
-    [viewport, setViewport, clampViewport],
+    [viewport, setViewport, clampViewport, updateElement],
   )
 
   const handleMouseUp = useCallback(
     (_e: Konva.KonvaEventObject<MouseEvent>) => {
       isPanning.current = false
+
+      // Finalize drag-to-draw
+      if (drawingRef.current) {
+        const { id } = drawingRef.current
+        select([id])
+        setActiveTool('select')
+        drawingRef.current = null
+        return
+      }
 
       // Handle anchor drag-to-connect release
       if (connectingFromRef.current) {
@@ -263,7 +294,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       setMarqueeStart(null)
       setMarqueeEnd(null)
     },
-    [elements, marqueeEnd, select, clearSelection, viewport, addConnector],
+    [elements, marqueeEnd, select, clearSelection, viewport, addConnector, setActiveTool],
   )
 
   const handleSelect = useCallback(
@@ -390,7 +421,11 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       padding: 4,
       resize: 'none',
       outline: 'none',
-      boxSizing: 'border-box',
+      boxSizing: 'border-box' as const,
+      textAlign: (el.type === 'text' ? (el.style.textAlign ?? 'left') : 'center') as React.CSSProperties['textAlign'],
+      display: 'flex',
+      alignItems: el.type === 'text' ? 'flex-start' : 'center',
+      justifyContent: el.type === 'text' ? 'flex-start' : 'center',
     }
   }
 
