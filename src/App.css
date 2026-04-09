@@ -35,13 +35,97 @@ html, body, #root {
   overflow: hidden;
 }
 
-.shape-palette {
+.left-panel {
+  display: flex;
+  flex-direction: column;
   width: 240px;
-  background: #181825;
-  border-right: 1px solid #313244;
-  padding: 12px;
   flex-shrink: 0;
+  border-right: 1px solid #313244;
+  overflow: hidden;
+}
+
+.shape-palette {
+  background: #181825;
+  padding: 12px;
   overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.layers-panel {
+  background: #181825;
+  border-top: 1px solid #313244;
+  padding: 12px;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.layer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: #a6adc8;
+  transition: all 0.15s;
+  user-select: none;
+}
+
+.layer-item:hover {
+  background: #313244;
+  color: #cdd6f4;
+}
+
+.layer-item.active {
+  background: #45475a;
+  color: #cba6f7;
+}
+
+.layer-icon {
+  font-size: 14px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.layer-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-visibility {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  color: #6c7086;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.layer-visibility:hover {
+  color: #cdd6f4;
+}
+
+.palette-shortcut {
+  margin-left: auto;
+  font-size: 10px;
+  color: #585b70;
+  font-weight: 600;
+  background: #313244;
+  border-radius: 3px;
+  padding: 1px 5px;
 }
 
 .canvas-area {

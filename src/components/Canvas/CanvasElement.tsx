@@ -17,21 +17,24 @@ interface CanvasElementProps {
   onDragStart: (id: string) => void
   onDragMove: (id: string, x: number, y: number) => void
   onDragEnd: (id: string, x: number, y: number) => void
+  onDoubleClick?: (id: string) => void
 }
 
 export function CanvasElement({
-  element, isSelected, onSelect, onDragStart, onDragMove, onDragEnd,
+  element, isSelected, onSelect, onDragStart, onDragMove, onDragEnd, onDoubleClick,
 }: CanvasElementProps) {
   const renderMode = useEditorStore((s) => s.renderMode)
   const isSketch = renderMode === 'sketch'
 
   const commonProps = {
+    id: element.id,
     x: element.x,
     y: element.y,
     rotation: element.rotation,
     opacity: element.opacity,
     draggable: !element.locked,
     onClick: (e: any) => onSelect(element.id, e.evt.shiftKey),
+    onDblClick: () => onDoubleClick?.(element.id),
     onDragStart: () => onDragStart(element.id),
     onDragMove: (e: any) => onDragMove(element.id, e.target.x(), e.target.y()),
     onDragEnd: (e: any) => onDragEnd(element.id, e.target.x(), e.target.y()),
@@ -65,10 +68,12 @@ export function CanvasElement({
         )
         return (
           <Line
+            id={element.id}
             x={element.x + element.width / 2} y={element.y + element.height / 2}
             rotation={element.rotation} opacity={element.opacity}
             draggable={!element.locked}
             onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+            onDblClick={() => onDoubleClick?.(element.id)}
             onDragStart={() => onDragStart(element.id)}
             onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
             onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
@@ -77,13 +82,16 @@ export function CanvasElement({
         )
       }
       return (
-        <Circle {...commonProps}
+        <Circle
+          id={element.id}
           x={element.x + element.width / 2} y={element.y + element.height / 2}
           radiusX={element.width / 2} radiusY={element.height / 2}
           fill={element.style.fill} stroke={strokeColor}
           strokeWidth={strokeWidth}
+          rotation={element.rotation} opacity={element.opacity}
           offsetX={0} offsetY={0} draggable={!element.locked}
           onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+          onDblClick={() => onDoubleClick?.(element.id)}
           onDragStart={() => onDragStart(element.id)}
           onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
           onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}

@@ -4,11 +4,6 @@ import type { ToolType } from '../../types/elements'
 const tools: { id: ToolType; label: string; shortcut: string }[] = [
   { id: 'select', label: 'Select', shortcut: 'V' },
   { id: 'pan', label: 'Pan', shortcut: 'H' },
-  { id: 'rect', label: 'Rect', shortcut: 'R' },
-  { id: 'circle', label: 'Circle', shortcut: 'O' },
-  { id: 'text', label: 'Text', shortcut: 'T' },
-  { id: 'line', label: 'Line', shortcut: 'L' },
-  { id: 'connector', label: 'Connect', shortcut: 'C' },
 ]
 
 interface ToolbarProps {

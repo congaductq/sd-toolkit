@@ -5,14 +5,15 @@ interface ShapeOption {
   type: ToolType
   label: string
   icon: string
+  shortcut: string
 }
 
 const shapes: ShapeOption[] = [
-  { type: 'rect', label: 'Rectangle', icon: '▭' },
-  { type: 'circle', label: 'Circle', icon: '○' },
-  { type: 'text', label: 'Text', icon: 'T' },
-  { type: 'line', label: 'Line', icon: '╱' },
-  { type: 'connector', label: 'Connector', icon: '→' },
+  { type: 'rect', label: 'Rectangle', icon: '▭', shortcut: 'R' },
+  { type: 'circle', label: 'Circle', icon: '○', shortcut: 'O' },
+  { type: 'text', label: 'Text', icon: 'T', shortcut: 'T' },
+  { type: 'line', label: 'Line', icon: '╱', shortcut: 'L' },
+  { type: 'connector', label: 'Connector', icon: '→', shortcut: 'C' },
 ]
 
 export function ShapePalette() {
@@ -25,9 +26,10 @@ export function ShapePalette() {
       <div className="palette-grid">
         {shapes.map((shape) => (
           <button key={shape.type} className={`palette-item ${activeTool === shape.type ? 'active' : ''}`}
-            onClick={() => setActiveTool(shape.type)} title={shape.label}>
+            onClick={() => setActiveTool(shape.type)} title={`${shape.label} (${shape.shortcut})`}>
             <span className="palette-icon">{shape.icon}</span>
             <span className="palette-label">{shape.label}</span>
+            <span className="palette-shortcut">{shape.shortcut}</span>
           </button>
         ))}
       </div>

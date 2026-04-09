@@ -12,6 +12,7 @@ import { Grid } from './Grid'
 import { ConnectorElement } from './ConnectorElement'
 import { SnapGuides } from './SnapGuides'
 import { SelectionBox } from './SelectionBox'
+import { TransformHandler } from './TransformHandler'
 import { findAlignmentGuides, snapToGrid } from '../../engine/snap'
 import { getElementsInRect } from '../../engine/selection'
 import type { AlignmentGuide } from '../../engine/snap'
@@ -34,6 +35,16 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const [marqueeEnd, setMarqueeEnd] = useState<{ x: number; y: number } | null>(null)
   const marqueeStartCanvas = useRef<{ x: number; y: number } | null>(null)
 
+  // Connector tool state
+  const [connectorSource, setConnectorSource] = useState<string | null>(null)
+
+  // Inline text editing state
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+
+  // Selected nodes for transformer
+  const [selectedNodes, setSelectedNodes] = useState<Konva.Node[]>([])
+
   const elements = useEditorStore((s) => s.elements)
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const viewport = useEditorStore((s) => s.viewport)
@@ -46,6 +57,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const toggleSelect = useEditorStore((s) => s.toggleSelect)
   const clearSelection = useEditorStore((s) => s.clearSelection)
   const addElement = useEditorStore((s) => s.addElement)
+  const addConnector = useEditorStore((s) => s.addConnector)
   const updateElement = useEditorStore((s) => s.updateElement)
 
   useEffect(() => {
@@ -58,6 +70,22 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     observer.observe(container)
     return () => observer.disconnect()
   }, [])
+
+  // Collect selected nodes for transformer
+  useEffect(() => {
+    if (!stageRef.current) return
+    const nodes = Array.from(selectedIds)
+      .map(id => stageRef.current!.findOne('#' + id))
+      .filter(Boolean) as Konva.Node[]
+    setSelectedNodes(nodes)
+  }, [selectedIds, elements])
+
+  // Reset connector source when tool changes
+  useEffect(() => {
+    if (activeTool !== 'connector') {
+      setConnectorSource(null)
+    }
+  }, [activeTool])
 
   const handleWheel = useCallback(
     (e: Konva.KonvaEventObject<WheelEvent>) => {
@@ -81,6 +109,11 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
       const shapeTools = ['rect', 'circle', 'text', 'line'] as const
       if (shapeTools.includes(activeTool as any)) {
         addElement({ x: canvasPoint.x, y: canvasPoint.y, type: activeTool as any })
+        return
+      }
+      // Click on empty canvas while connector tool active: cancel connector source
+      if (activeTool === 'connector') {
+        setConnectorSource(null)
         return
       }
       clearSelection()
@@ -146,11 +179,31 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
 
   const handleSelect = useCallback(
     (id: string, shiftKey: boolean) => {
+      if (activeTool === 'connector') {
+        if (!connectorSource) {
+          // First shape clicked: set as source, visually highlight
+          setConnectorSource(id)
+          select([id])
+        } else if (connectorSource !== id) {
+          // Second shape clicked: create connector
+          addConnector({
+            x: 0,
+            y: 0,
+            sourceId: connectorSource,
+            targetId: id,
+            sourceAnchor: 'right',
+            targetAnchor: 'left',
+          })
+          setConnectorSource(null)
+          clearSelection()
+        }
+        return
+      }
       if (activeTool !== 'select') return
       if (shiftKey) toggleSelect(id)
       else select([id])
     },
-    [activeTool, select, toggleSelect],
+    [activeTool, connectorSource, select, toggleSelect, clearSelection, addConnector],
   )
 
   const handleDragStart = useCallback(
@@ -187,6 +240,63 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
     [updateElement, gridEnabled, snapEnabled, gridSize],
   )
 
+  const handleTransformEnd = useCallback(
+    (id: string, attrs: { x: number; y: number; width: number; height: number; rotation: number }) => {
+      updateElement(id, attrs)
+    },
+    [updateElement],
+  )
+
+  const handleDoubleClick = useCallback(
+    (id: string) => {
+      const el = elements[id]
+      if (!el) return
+      setEditingId(id)
+      setEditText((el.metadata.text as string) ?? '')
+    },
+    [elements],
+  )
+
+  const commitEdit = useCallback(() => {
+    if (!editingId) return
+    const el = elements[editingId]
+    if (el) {
+      updateElement(editingId, { metadata: { ...el.metadata, text: editText } })
+    }
+    setEditingId(null)
+    setEditText('')
+  }, [editingId, editText, elements, updateElement])
+
+  // Compute textarea overlay position for inline editing
+  const getEditOverlayStyle = (): React.CSSProperties => {
+    if (!editingId || !stageRef.current) return { display: 'none' }
+    const el = elements[editingId]
+    if (!el) return { display: 'none' }
+    // Convert canvas coordinates to screen coordinates
+    const screenX = el.x * viewport.zoom + viewport.x
+    const screenY = el.y * viewport.zoom + viewport.y
+    const screenW = el.width * viewport.zoom
+    const screenH = el.height * viewport.zoom
+    return {
+      position: 'absolute',
+      left: screenX,
+      top: screenY,
+      width: screenW,
+      height: screenH,
+      zIndex: 10,
+      background: 'rgba(30,30,46,0.95)',
+      border: '2px solid #cba6f7',
+      borderRadius: 4,
+      color: '#cdd6f4',
+      fontSize: (el.style.fontSize ?? 16) * viewport.zoom,
+      fontFamily: el.style.fontFamily ?? 'Inter, sans-serif',
+      padding: 4,
+      resize: 'none',
+      outline: 'none',
+      boxSizing: 'border-box',
+    }
+  }
+
   const sortedElements = Object.values(elements)
     .filter((el) => el.visible && el.type !== 'connector')
     .sort((a, b) => a.zIndex - b.zIndex)
@@ -199,11 +309,11 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   ) as Record<string, BaseElement>
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%' }}>
+    <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
       <Stage ref={stageRef} width={stageSize.width} height={stageSize.height}
         onWheel={handleWheel} onClick={handleStageClick}
         onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}
-        style={{ cursor: activeTool === 'pan' ? 'grab' : 'default' }}>
+        style={{ cursor: activeTool === 'pan' ? 'grab' : activeTool === 'connector' ? 'crosshair' : 'default' }}>
         <Layer x={viewport.x} y={viewport.y} scaleX={viewport.zoom} scaleY={viewport.zoom}>
           <Grid viewport={viewport} stageWidth={stageSize.width / viewport.zoom}
             stageHeight={stageSize.height / viewport.zoom} gridSize={gridSize} enabled={gridEnabled} />
@@ -219,7 +329,8 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
           {sortedElements.map((el) => (
             <CanvasElement key={el.id} element={el} isSelected={selectedIds.has(el.id)}
               onSelect={handleSelect} onDragStart={handleDragStart}
-              onDragMove={handleDragMove} onDragEnd={handleDragEnd} />
+              onDragMove={handleDragMove} onDragEnd={handleDragEnd}
+              onDoubleClick={handleDoubleClick} />
           ))}
           <SnapGuides
             guides={activeGuides}
@@ -227,8 +338,47 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
             stageHeight={stageSize.height / viewport.zoom}
           />
           <SelectionBox start={marqueeStart} end={marqueeEnd} />
+          <TransformHandler selectedNodes={selectedNodes} onTransformEnd={handleTransformEnd} />
         </Layer>
       </Stage>
+      {/* Inline text editing overlay */}
+      {editingId && (
+        <textarea
+          autoFocus
+          value={editText}
+          onChange={(e) => setEditText(e.target.value)}
+          onBlur={commitEdit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              commitEdit()
+            }
+            if (e.key === 'Escape') {
+              setEditingId(null)
+              setEditText('')
+            }
+          }}
+          style={getEditOverlayStyle() as React.CSSProperties}
+        />
+      )}
+      {/* Connector source indicator */}
+      {connectorSource && (
+        <div style={{
+          position: 'absolute',
+          bottom: 12,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          background: '#313244',
+          color: '#cba6f7',
+          padding: '4px 12px',
+          borderRadius: 6,
+          fontSize: 12,
+          pointerEvents: 'none',
+          zIndex: 20,
+        }}>
+          Click a target shape to complete connection
+        </div>
+      )}
     </div>
   )
 })

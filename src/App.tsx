@@ -6,6 +6,7 @@ import { Canvas } from './components/Canvas/Canvas'
 import type { CanvasHandle } from './components/Canvas/Canvas'
 import { Toolbar } from './components/Toolbar/Toolbar'
 import { ShapePalette } from './components/ShapePalette/ShapePalette'
+import { LayersPanel } from './components/LayersPanel/LayersPanel'
 import { PropertiesPanel } from './components/PropertiesPanel/PropertiesPanel'
 import { Minimap } from './components/Minimap/Minimap'
 import { ExportDialog } from './components/ExportDialog/ExportDialog'
@@ -33,7 +34,10 @@ function AppInner() {
     <div className="app">
       <Toolbar onExport={() => setExportOpen(true)} />
       <div className="workspace">
-        <ShapePalette />
+        <div className="left-panel">
+          <ShapePalette />
+          <LayersPanel />
+        </div>
         <main className="canvas-area">
           <Canvas ref={canvasRef} />
           <Minimap />
