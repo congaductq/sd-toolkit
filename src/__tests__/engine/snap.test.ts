@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { snapToGrid, findAlignmentGuides, type AlignmentGuide } from '../../engine/snap'
+import { snapToGrid, findAlignmentGuides } from '../../engine/snap'
 import type { BaseElement } from '../../types/elements'
 
 function makeElement(id: string, x: number, y: number, w: number, h: number): BaseElement {

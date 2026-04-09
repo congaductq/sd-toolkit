@@ -6,9 +6,6 @@ import {
   createLine,
   createConnector,
   createGroup,
-  type BaseElement,
-  type Connector,
-  type Group,
 } from '../../types/elements'
 
 describe('element factory functions', () => {

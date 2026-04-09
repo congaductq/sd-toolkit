@@ -73,6 +73,7 @@ export type ToolType = 'select' | 'pan' | 'rect' | 'circle' | 'text' | 'line' | 
 let zIndexCounter = 0
 
 function baseDefaults(type: ElementType, overrides: Partial<BaseElement>): BaseElement {
+  const { style: styleOverride, ...rest } = overrides
   return {
     id: uuidv4(),
     type,
@@ -85,10 +86,9 @@ function baseDefaults(type: ElementType, overrides: Partial<BaseElement>): BaseE
     locked: false,
     visible: true,
     zIndex: zIndexCounter++,
-    style: { ...DEFAULT_STYLE },
+    style: styleOverride ? { ...DEFAULT_STYLE, ...styleOverride } : { ...DEFAULT_STYLE },
     metadata: {},
-    ...overrides,
-    style: overrides.style ? { ...DEFAULT_STYLE, ...overrides.style } : { ...DEFAULT_STYLE },
+    ...rest,
   }
 }
 

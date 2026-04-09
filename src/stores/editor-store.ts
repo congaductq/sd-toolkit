@@ -8,7 +8,6 @@ import {
   createLine,
   createConnector,
   type BaseElement,
-  type Connector,
   type DiagramElement,
   type ElementType,
   type ToolType,

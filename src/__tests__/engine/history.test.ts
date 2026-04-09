@@ -68,8 +68,7 @@ describe('HistoryManager', () => {
 
   it('clear resets all stacks', () => {
     const hm = new HistoryManager()
-    let val = 0
-    hm.execute(makeCommand(() => { val = 1 }, () => { val = 0 }))
+    hm.execute(makeCommand(() => {}, () => {}))
     hm.clear()
     expect(hm.canUndo()).toBe(false)
     expect(hm.canRedo()).toBe(false)
