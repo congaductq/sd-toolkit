@@ -1,5 +1,14 @@
 import { Rect, Circle, Text, Line } from 'react-konva'
 import type { BaseElement } from '../../types/elements'
+import { useEditorStore } from '../../hooks/useEditorStore'
+import {
+  generateWobblyRect,
+  generateWobblyEllipse,
+  generateWobblyLine,
+  idToSeed,
+  getSketchFont,
+  getCleanFont,
+} from '../../engine/sketch-renderer'
 
 interface CanvasElementProps {
   element: BaseElement
@@ -13,6 +22,9 @@ interface CanvasElementProps {
 export function CanvasElement({
   element, isSelected, onSelect, onDragStart, onDragMove, onDragEnd,
 }: CanvasElementProps) {
+  const renderMode = useEditorStore((s) => s.renderMode)
+  const isSketch = renderMode === 'sketch'
+
   const commonProps = {
     x: element.x,
     y: element.y,
@@ -25,20 +37,51 @@ export function CanvasElement({
     onDragEnd: (e: any) => onDragEnd(element.id, e.target.x(), e.target.y()),
   }
 
+  const strokeColor = isSelected ? '#cba6f7' : element.style.stroke
+  const strokeWidth = isSelected ? 2 : element.style.strokeWidth
+
   switch (element.type) {
-    case 'rect':
+    case 'rect': {
+      if (isSketch) {
+        const seed = idToSeed(element.id)
+        const points = generateWobblyRect(0, 0, element.width, element.height, seed)
+        return (
+          <Line {...commonProps} points={points} closed
+            fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
+        )
+      }
       return (
         <Rect {...commonProps} width={element.width} height={element.height}
-          fill={element.style.fill} stroke={isSelected ? '#cba6f7' : element.style.stroke}
-          strokeWidth={isSelected ? 2 : element.style.strokeWidth} cornerRadius={4} />
+          fill={element.style.fill} stroke={strokeColor}
+          strokeWidth={strokeWidth} cornerRadius={4} />
       )
-    case 'circle':
+    }
+    case 'circle': {
+      if (isSketch) {
+        const seed = idToSeed(element.id)
+        const points = generateWobblyEllipse(
+          element.width / 2, element.height / 2,
+          element.width, element.height, seed,
+        )
+        return (
+          <Line
+            x={element.x + element.width / 2} y={element.y + element.height / 2}
+            rotation={element.rotation} opacity={element.opacity}
+            draggable={!element.locked}
+            onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+            onDragStart={() => onDragStart(element.id)}
+            onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
+            onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
+            points={points} closed
+            fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
+        )
+      }
       return (
         <Circle {...commonProps}
           x={element.x + element.width / 2} y={element.y + element.height / 2}
           radiusX={element.width / 2} radiusY={element.height / 2}
-          fill={element.style.fill} stroke={isSelected ? '#cba6f7' : element.style.stroke}
-          strokeWidth={isSelected ? 2 : element.style.strokeWidth}
+          fill={element.style.fill} stroke={strokeColor}
+          strokeWidth={strokeWidth}
           offsetX={0} offsetY={0} draggable={!element.locked}
           onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
           onDragStart={() => onDragStart(element.id)}
@@ -46,19 +89,34 @@ export function CanvasElement({
           onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
         />
       )
-    case 'text':
+    }
+    case 'text': {
+      const baseFontSize = element.style.fontSize ?? 16
+      const fontSize = isSketch ? baseFontSize * 1.1 : baseFontSize
+      const fontFamily = isSketch ? getSketchFont() : (element.style.fontFamily ?? getCleanFont())
       return (
         <Text {...commonProps} width={element.width} height={element.height}
           text={(element.metadata.text as string) ?? 'Text'}
-          fontSize={element.style.fontSize ?? 16}
-          fontFamily={element.style.fontFamily ?? 'Inter, sans-serif'}
+          fontSize={fontSize}
+          fontFamily={fontFamily}
           fill="#cdd6f4" align={element.style.textAlign ?? 'left'} verticalAlign="middle" />
       )
+    }
     case 'line': {
-      const points = (element.metadata.points as number[]) ?? [0, 0, 100, 0]
+      const rawPoints = (element.metadata.points as number[]) ?? [0, 0, 100, 0]
+      if (isSketch && rawPoints.length >= 4) {
+        const seed = idToSeed(element.id)
+        const x1 = rawPoints[0], y1 = rawPoints[1]
+        const x2 = rawPoints[rawPoints.length - 2], y2 = rawPoints[rawPoints.length - 1]
+        const points = generateWobblyLine(x1, y1, x2, y2, seed)
+        return (
+          <Line {...commonProps} points={points} stroke={strokeColor}
+            strokeWidth={strokeWidth} hitStrokeWidth={10} />
+        )
+      }
       return (
-        <Line {...commonProps} points={points} stroke={element.style.stroke}
-          strokeWidth={element.style.strokeWidth} hitStrokeWidth={10} />
+        <Line {...commonProps} points={rawPoints} stroke={strokeColor}
+          strokeWidth={strokeWidth} hitStrokeWidth={10} />
       )
     }
     default:

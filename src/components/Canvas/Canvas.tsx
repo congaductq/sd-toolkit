@@ -1,6 +1,10 @@
-import { useRef, useCallback, useState, useEffect } from 'react'
+import { useRef, useCallback, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { Stage, Layer } from 'react-konva'
 import type Konva from 'konva'
+
+export interface CanvasHandle {
+  getStage: () => Konva.Stage | null
+}
 import { useEditorStore } from '../../hooks/useEditorStore'
 import { screenToCanvas, zoomAtPoint } from '../../engine/viewport'
 import { CanvasElement } from './CanvasElement'
@@ -13,8 +17,9 @@ import { getElementsInRect } from '../../engine/selection'
 import type { AlignmentGuide } from '../../engine/snap'
 import type { Connector, BaseElement } from '../../types/elements'
 
-export function Canvas() {
+export const Canvas = forwardRef<CanvasHandle>(function Canvas(_, ref) {
   const stageRef = useRef<Konva.Stage>(null)
+  useImperativeHandle(ref, () => ({ getStage: () => stageRef.current }))
   const [stageSize, setStageSize] = useState({ width: 800, height: 600 })
   const containerRef = useRef<HTMLDivElement>(null)
   const isPanning = useRef(false)
@@ -226,4 +231,4 @@ export function Canvas() {
       </Stage>
     </div>
   )
-}
+})

@@ -11,7 +11,11 @@ const tools: { id: ToolType; label: string; shortcut: string }[] = [
   { id: 'connector', label: 'Connect', shortcut: 'C' },
 ]
 
-export function Toolbar() {
+interface ToolbarProps {
+  onExport?: () => void
+}
+
+export function Toolbar({ onExport }: ToolbarProps) {
   const activeTool = useEditorStore((s) => s.activeTool)
   const setActiveTool = useEditorStore((s) => s.setActiveTool)
   const undo = useEditorStore((s) => s.undo)
@@ -21,6 +25,8 @@ export function Toolbar() {
   const toggleGrid = useEditorStore((s) => s.toggleGrid)
   const toggleSnap = useEditorStore((s) => s.toggleSnap)
   const viewport = useEditorStore((s) => s.viewport)
+  const renderMode = useEditorStore((s) => s.renderMode)
+  const setRenderMode = useEditorStore((s) => s.setRenderMode)
 
   return (
     <header className="toolbar">
@@ -43,6 +49,17 @@ export function Toolbar() {
       <div className="toolbar-actions">
         <button className={`toolbar-btn ${gridEnabled ? 'active' : ''}`} onClick={toggleGrid} title="Toggle Grid">Grid</button>
         <button className={`toolbar-btn ${snapEnabled ? 'active' : ''}`} onClick={toggleSnap} title="Toggle Snap">Snap</button>
+      </div>
+      <div className="toolbar-divider" />
+      <div className="toolbar-actions">
+        <button className={`toolbar-btn ${renderMode === 'clean' ? 'active' : ''}`}
+          onClick={() => setRenderMode('clean')} title="Clean mode">Clean</button>
+        <button className={`toolbar-btn ${renderMode === 'sketch' ? 'active' : ''}`}
+          onClick={() => setRenderMode('sketch')} title="Sketch mode">Sketch</button>
+      </div>
+      <div className="toolbar-divider" />
+      <div className="toolbar-actions">
+        <button className="toolbar-btn" onClick={onExport} title="Export diagram">Export</button>
       </div>
       <div className="toolbar-spacer" />
       <span className="toolbar-zoom">{Math.round(viewport.zoom * 100)}%</span>

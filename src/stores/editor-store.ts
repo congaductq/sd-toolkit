@@ -80,6 +80,10 @@ export interface EditorStore {
   toggleSnap: () => void
   setGridSize: (size: number) => void
 
+  // Render mode
+  renderMode: 'clean' | 'sketch'
+  setRenderMode: (mode: 'clean' | 'sketch') => void
+
   // History
   undo: () => void
   redo: () => void
@@ -120,6 +124,7 @@ export function createEditorStore() {
     snapEnabled: true,
     gridSize: 20,
     clipboard: [],
+    renderMode: 'clean',
 
     // Element CRUD
     addElement: (opts: AddElementOptions) => {
@@ -350,6 +355,9 @@ export function createEditorStore() {
     setActiveTool: (tool: ToolType) => {
       set({ activeTool: tool })
     },
+
+    // Render mode (no history)
+    setRenderMode: (mode) => set({ renderMode: mode }),
 
     // Grid (no history)
     toggleGrid: () => {
