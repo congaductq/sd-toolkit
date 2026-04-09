@@ -1,4 +1,4 @@
-import { Rect, Circle, Text, Line } from 'react-konva'
+import { Rect, Circle, Text, Line, Group } from 'react-konva'
 import type { BaseElement } from '../../types/elements'
 import { useEditorStore } from '../../hooks/useEditorStore'
 import {
@@ -46,6 +46,28 @@ export function CanvasElement({
 
   const strokeColor = isSelected ? '#cba6f7' : element.style.stroke
   const strokeWidth = isSelected ? 2 : element.style.strokeWidth
+  const labelText = (element.metadata.text as string) ?? ''
+  const fontFamily = isSketch ? getSketchFont() : getCleanFont()
+
+  // Render a centered label inside shapes
+  const renderLabel = (offsetX = 0, offsetY = 0) => {
+    if (!labelText) return null
+    return (
+      <Text
+        x={element.x + offsetX}
+        y={element.y + offsetY}
+        width={element.width}
+        height={element.height}
+        text={labelText}
+        fontSize={isSketch ? 15 : 14}
+        fontFamily={fontFamily}
+        fill="#212529"
+        align="center"
+        verticalAlign="middle"
+        listening={false}
+      />
+    )
+  }
 
   switch (element.type) {
     case 'rect': {
@@ -53,14 +75,20 @@ export function CanvasElement({
         const seed = idToSeed(element.id)
         const points = generateWobblyRect(0, 0, element.width, element.height, seed)
         return (
-          <Line {...commonProps} points={points} closed tension={0.3}
-            fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
+          <Group>
+            <Line {...commonProps} points={points} closed tension={0.3}
+              fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
+            {renderLabel()}
+          </Group>
         )
       }
       return (
-        <Rect {...commonProps} width={element.width} height={element.height}
-          fill={element.style.fill} stroke={strokeColor}
-          strokeWidth={strokeWidth} cornerRadius={4} />
+        <Group>
+          <Rect {...commonProps} width={element.width} height={element.height}
+            fill={element.style.fill} stroke={strokeColor}
+            strokeWidth={strokeWidth} cornerRadius={4} />
+          {renderLabel()}
+        </Group>
       )
     }
     case 'circle': {
@@ -71,46 +99,52 @@ export function CanvasElement({
           element.width, element.height, seed,
         )
         return (
-          <Line
+          <Group>
+            <Line
+              id={element.id}
+              x={element.x + element.width / 2} y={element.y + element.height / 2}
+              rotation={element.rotation} opacity={element.opacity}
+              draggable={!element.locked}
+              onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
+              onDblClick={() => onDoubleClick?.(element.id)}
+              onDragStart={() => onDragStart(element.id)}
+              onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
+              onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
+              points={points} closed tension={0.3}
+              fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
+            {renderLabel()}
+          </Group>
+        )
+      }
+      return (
+        <Group>
+          <Circle
             id={element.id}
             x={element.x + element.width / 2} y={element.y + element.height / 2}
+            radiusX={element.width / 2} radiusY={element.height / 2}
+            fill={element.style.fill} stroke={strokeColor}
+            strokeWidth={strokeWidth}
             rotation={element.rotation} opacity={element.opacity}
-            draggable={!element.locked}
+            offsetX={0} offsetY={0} draggable={!element.locked}
             onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
             onDblClick={() => onDoubleClick?.(element.id)}
             onDragStart={() => onDragStart(element.id)}
             onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
             onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
-            points={points} closed tension={0.3}
-            fill={element.style.fill} stroke={strokeColor} strokeWidth={strokeWidth} />
-        )
-      }
-      return (
-        <Circle
-          id={element.id}
-          x={element.x + element.width / 2} y={element.y + element.height / 2}
-          radiusX={element.width / 2} radiusY={element.height / 2}
-          fill={element.style.fill} stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          rotation={element.rotation} opacity={element.opacity}
-          offsetX={0} offsetY={0} draggable={!element.locked}
-          onClick={(e: any) => onSelect(element.id, e.evt.shiftKey)}
-          onDblClick={() => onDoubleClick?.(element.id)}
-          onDragStart={() => onDragStart(element.id)}
-          onDragMove={(e: any) => onDragMove(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
-          onDragEnd={(e: any) => onDragEnd(element.id, e.target.x() - element.width / 2, e.target.y() - element.height / 2)}
-        />
+          />
+          {renderLabel()}
+        </Group>
       )
     }
     case 'text': {
       const baseFontSize = element.style.fontSize ?? 16
       const fontSize = isSketch ? baseFontSize * 1.1 : baseFontSize
-      const fontFamily = isSketch ? getSketchFont() : (element.style.fontFamily ?? getCleanFont())
+      const textFontFamily = isSketch ? getSketchFont() : (element.style.fontFamily ?? getCleanFont())
       return (
         <Text {...commonProps} width={element.width} height={element.height}
           text={(element.metadata.text as string) ?? 'Text'}
           fontSize={fontSize}
-          fontFamily={fontFamily}
+          fontFamily={textFontFamily}
           fill="#212529" align={element.style.textAlign ?? 'left'} verticalAlign="middle" />
       )
     }

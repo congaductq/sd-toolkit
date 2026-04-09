@@ -1,9 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useEditorStore } from './useEditorStore'
 import { matchesShortcut, type Shortcut } from '../engine/keyboard'
+import type { ToolType } from '../types/elements'
 
 export function useKeyboardShortcuts() {
+  const activeTool = useEditorStore((s) => s.activeTool)
   const setActiveTool = useEditorStore((s) => s.setActiveTool)
+  const activeToolRef = useRef(activeTool)
+  activeToolRef.current = activeTool
   const undo = useEditorStore((s) => s.undo)
   const redo = useEditorStore((s) => s.redo)
   const deleteSelected = useEditorStore((s) => s.deleteSelected)
@@ -37,8 +41,17 @@ export function useKeyboardShortcuts() {
       { key: 'v', ctrl: true, action: paste, description: 'Paste' },
     ]
 
+    let prevTool: ToolType | null = null
+
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      // Space to temporarily switch to pan
+      if (e.key === ' ' && !e.repeat) {
+        e.preventDefault()
+        prevTool = activeToolRef.current
+        setActiveTool('pan')
+        return
+      }
       for (const shortcut of shortcuts) {
         if (matchesShortcut(e, shortcut)) {
           e.preventDefault()
@@ -48,7 +61,18 @@ export function useKeyboardShortcuts() {
       }
     }
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' && prevTool) {
+        setActiveTool(prevTool as ToolType)
+        prevTool = null
+      }
+    }
+
     window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    window.addEventListener('keyup', handleKeyUp)
+    return () => {
+      window.removeEventListener('keydown', handler)
+      window.removeEventListener('keyup', handleKeyUp)
+    }
   }, [setActiveTool, undo, redo, deleteSelected, selectAll, clearSelection, duplicateSelected, copySelected, cutSelected, paste, fitToScreen])
 }
